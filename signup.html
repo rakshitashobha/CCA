@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sign Up — BudgetEase</title>
+<style>
+  :root{--bg:#f4f8f6;--accent:#21a366;--card:#fff;--muted:#5b6770;--radius:12px}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,Arial;background:var(--bg);color:#081714}
+  .wrap{max-width:420px;margin:60px auto;padding:22px;background:var(--card);border-radius:var(--radius);box-shadow:0 10px 30px rgba(11,92,85,0.06)}
+  h2{margin:0 0 8px 0}
+  p{color:var(--muted);margin-top:0}
+  label{display:block;margin-top:12px;color:var(--muted);font-weight:600}
+  input{width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #e6efea}
+  .btn{display:block;width:100%;padding:12px;margin-top:18px;background:var(--accent);color:#fff;border:0;border-radius:10px;font-weight:700;cursor:pointer}
+  .back{display:block;margin-top:14px;text-align:center;color:var(--muted);text-decoration:none}
+  .note{font-size:13px;color:#2e6b4a;margin-top:12px}
+  .error{color:#c53030;margin-top:10px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>Create your account</h2>
+    <p>Sign up with a username and password to start using BudgetEase.</p>
+
+    <label>Username</label>
+    <input id="username" placeholder="e.g. John@123">
+
+    <label>Password</label>
+    <input id="password" type="password" placeholder="choose a password">
+
+    <button class="btn" onclick="doSignup()">Sign up</button>
+    <div id="msg" class="error" role="status" aria-live="polite"></div>
+
+    <div class="note">Note: Your account is stored on the server and can be accessed from any browser.</div>
+    <a class="back" href="index.html">← Back to home</a>
+  </div>
+
+<script>
+const BACKEND_URL = 'https://cc-production-ed9f.up.railway.app';
+
+async function doSignup(){
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value;
+  const msg = document.getElementById('msg');
+  msg.textContent = '';
+
+  if(!u || !p){ msg.textContent = 'Please enter both username and password.'; return; }
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/signup`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ username: u, password: p })
+    });
+    const data = await res.json();
+
+    if(res.ok){
+      // Signup successful, store current user locally
+      localStorage.setItem('be_current_user', u);
+      location.href = 'tracker.html';
+    } else {
+      msg.textContent = data.error || 'Signup failed.';
+    }
+  } catch(err){
+    console.error(err);
+    msg.textContent = 'Error connecting to server.';
+  }
+}
+</script>
+</body>
+</html>

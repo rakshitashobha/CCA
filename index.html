@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tracker — BudgetEase</title>
+<style>
+  :root{
+    --bg:#f4f8f6; --accent:#21a366; --accent-2:#62c792; --card:#ffffff; --muted:#5b6770; --danger:#d9534f; --radius:12px
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,Arial;background:var(--bg);color:#07120f}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,0.04)}
+  .brand{font-weight:700;color:var(--accent);font-size:20px}
+  .user{color:var(--muted)}
+  .wrap{max-width:1100px;margin:22px auto;padding:18px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .card{background:var(--card);padding:16px;border-radius:var(--radius);box-shadow:0 8px 24px rgba(11,92,85,0.04)}
+  .big{grid-column:span 2}
+  .stat{font-size:18px;color:var(--muted);margin-bottom:8px}
+  .amount{font-size:28px;font-weight:700}
+  label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+  input, select{width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #e9f0ec}
+  .btn{display:inline-block;padding:10px 14px;background:var(--accent);color:#fff;border-radius:8px;border:0;cursor:pointer;font-weight:700}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{padding:10px;border-bottom:1px solid #f1f3f2;text-align:left}
+  .delete{background:transparent;border:0;color:var(--danger);cursor:pointer}
+  .warning{color:#b45309;background:#fff7ed;padding:10px;border-radius:8px;margin-top:12px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}.big{grid-column:span 1}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">BudgetEase</div>
+  <div>
+    <span id="userLabel" class="user"></span>
+    <button onclick="logout()" style="margin-left:12px" class="btn" title="Logout">Logout</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="grid">
+    <div class="card">
+      <div class="stat">Total Budget (allocate money)</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="totalBudget" type="number" min="0" placeholder="Enter total amount (₹)" />
+        <button class="btn" onclick="setBudget()">Set</button>
+      </div>
+      <div id="budgetMsg" style="margin-top:8px;color:var(--muted);font-size:13px">Set a total amount to begin budgeting.</div>
+    </div>
+
+    <div class="card">
+      <div class="stat">Spent so far</div>
+      <div class="amount" id="spentAmount">₹0</div>
+      <div style="color:var(--muted);font-size:13px;margin-top:6px">Your sum of all recorded expenses</div>
+    </div>
+
+    <div class="card">
+      <div class="stat">Remaining</div>
+      <div class="amount" id="remaining">₹0</div>
+      <div style="color:var(--muted);font-size:13px;margin-top:6px">Total minus spent. Will not go below ₹0 — overspend is blocked.</div>
+    </div>
+
+    <div class="card big">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Add expense</strong>
+        <small style="color:var(--muted)">All fields required</small>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+        <div style="flex:2;min-width:220px">
+          <label>Title / Description</label>
+          <input id="expTitle" placeholder="e.g. Grocery at XYZ store">
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label>Amount (₹)</label>
+          <input id="expAmount" type="number" min="0" step="0.01" placeholder="e.g. 499">
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label>Category</label>
+          <select id="expCategory">
+            <option value="">Select category</option>
+            <option>Groceries</option><option>Food</option><option>Transport</option>
+            <option>Bills</option><option>Shopping</option><option>Medical</option>
+            <option>Entertainment</option><option>Other</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label>Date</label>
+          <input id="expDate" type="date" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn" onclick="addExpense()">Add expense</button>
+        <button style="background:#f1f1f1;color:#333;border-radius:8px;padding:10px;border:0;cursor:pointer" onclick="clearForm()">Clear</button>
+      </div>
+
+      <div id="expMsg" style="margin-top:12px;color:var(--muted);font-size:13px"></div>
+    </div>
+
+    <div class="card">
+      <strong>Category breakdown</strong>
+      <div id="catList" style="margin-top:10px;color:var(--muted)">No expenses yet</div>
+    </div>
+
+    <div class="card big">
+      <strong>Transactions</strong>
+      <div style="color:var(--muted);margin-top:6px;font-size:13px">Recent entries — delete to remove</div>
+      <table id="txTable">
+        <thead><tr><th>Title</th><th>Amt (₹)</th><th>Category</th><th>Date</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const BACKEND_URL = 'https://cc-production-ed9f.up.railway.app';
+const STORAGE_KEY_USER = 'be_current_user';
+let currentUser = localStorage.getItem(STORAGE_KEY_USER);
+if(!currentUser){ location.href = 'login.html'; }
+document.getElementById('userLabel').textContent = currentUser;
+
+let budget = 0;
+let expenses = [];
+
+async function fetchData(){
+  try{
+    const res = await fetch(`${BACKEND_URL}/data/${currentUser}`);
+    if(res.ok){
+      const data = await res.json();
+      budget = data.budget || 0;
+      expenses = data.expenses || [];
+      refreshUI();
+    }
+  } catch(err){ console.error(err); }
+}
+
+function format(v){ return '₹' + Number(v).toFixed(2); }
+
+function refreshUI(){
+  const el = {
+    spentAmount: document.getElementById('spentAmount'),
+    remaining: document.getElementById('remaining'),
+    catList: document.getElementById('catList'),
+    txTable: document.getElementById('txTable').querySelector('tbody'),
+    budgetMsg: document.getElementById('budgetMsg'),
+    expMsg: document.getElementById('expMsg')
+  };
+
+  const spent = expenses.reduce((s,e)=> s + Number(e.amount), 0);
+  el.spentAmount.textContent = format(spent);
+  el.remaining.textContent = format(Math.max(0, budget - spent));
+  el.budgetMsg.textContent = budget? `Total budget: ${format(budget)}` : 'Set a total amount to begin budgeting.';
+
+  if(expenses.length === 0) el.catList.textContent = 'No expenses yet';
+  else {
+    const byCat = {};
+    expenses.forEach(e => byCat[e.category] = (byCat[e.category]||0) + Number(e.amount));
+    el.catList.innerHTML = Object.entries(byCat).map(([k,v]) => `<div style="margin-bottom:6px"><strong>${k}</strong>: ${format(v)}</div>`).join('');
+  }
+
+  el.txTable.innerHTML = '';
+  expenses.slice().reverse().forEach((e, idx) => {
+    const row = document.createElement('tr');
+    row.innerHTML = `<td>${escapeHtml(e.title)}</td>
+                     <td>${format(e.amount)}</td>
+                     <td>${escapeHtml(e.category)}</td>
+                     <td>${e.date || ''}</td>
+                     <td><button class="delete" onclick="deleteExpense(${idx})">Delete</button></td>`;
+    el.txTable.appendChild(row);
+  });
+}
+
+async function setBudget(){
+  const v = Number(document.getElementById('totalBudget').value);
+  if(isNaN(v) || v < 0){ alert('Enter a valid non-negative amount'); return; }
+  budget = v;
+  await saveData();
+  document.getElementById('totalBudget').value = '';
+  refreshUI();
+}
+
+async function addExpense(){
+  const title = document.getElementById('expTitle').value.trim();
+  const amount = parseFloat(document.getElementById('expAmount').value);
+  const category = document.getElementById('expCategory').value;
+  const date = document.getElementById('expDate').value || new Date().toISOString().slice(0,10);
+
+  const el = { expMsg: document.getElementById('expMsg') };
+  el.expMsg.textContent = '';
+
+  if(!title || !category || isNaN(amount) || amount <= 0){
+    el.expMsg.textContent = 'Please provide valid title, positive amount and category.'; return;
+  }
+
+  const spent = expenses.reduce((s,e)=> s + Number(e.amount), 0);
+  if(budget === 0){ el.expMsg.textContent = 'Please set a total budget before adding expenses.'; return; }
+  if(spent + amount > budget){
+    el.expMsg.innerHTML = `<span class="warning">Cannot add: this would exceed your total budget. Remaining: ${format(budget - spent)}</span>`;
+    return;
+  }
+
+  expenses.push({ title, amount: Number(amount), category, date });
+  await saveData();
+  clearForm();
+  refreshUI();
+}
+
+async function deleteExpense(idx){
+  if(!confirm('Delete this expense?')) return;
+  expenses.splice(idx,1);
+  await saveData();
+  refreshUI();
+}
+
+function clearForm(){
+  document.getElementById('expTitle').value = '';
+  document.getElementById('expAmount').value = '';
+  document.getElementById('expCategory').value = '';
+  document.getElementById('expDate').value = '';
+  document.getElementById('expMsg').textContent = '';
+}
+
+function logout(){
+  localStorage.removeItem(STORAGE_KEY_USER);
+  location.href = 'index.html';
+}
+
+function escapeHtml(unsafe){
+  return unsafe.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+
+async function saveData(){
+  try{
+    await fetch(`${BACKEND_URL}/data/${currentUser}`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ budget, expenses })
+    });
+  } catch(err){ console.error(err); }
+}
+
+// Initialize
+fetchData();
+</script>
+
+</body>
+</html>
